@@ -1,4 +1,5 @@
 import os
+import xacro
 from launch import LaunchDescription
 from launch.actions import ExecuteProcess
 from launch_ros.actions import Node
@@ -11,18 +12,33 @@ def generate_launch_description():
         'town.world'
     )
 
-    model_path = os.path.join(
+    sdf_model_path = os.path.join(
         get_package_share_directory('turtlebot3_gazebo'),
         'models',
         'turtlebot3_burger',
         'model.sdf'
     )
 
+    urdf_path = '/opt/ros/humble/share/turtlebot3_description/urdf/turtlebot3_burger.urdf'
+    robot_description = xacro.process_file(urdf_path).toxml()
+
+    gazebo_env = os.environ.copy()
+    gazebo_env['__NV_PRIME_RENDER_OFFLOAD'] = '1'
+    gazebo_env['__GLX_VENDOR_LIBRARY_NAME'] = 'nvidia'
+
     gazebo = ExecuteProcess(
         cmd=['gazebo', '--verbose', world_path,
              '-s', 'libgazebo_ros_init.so',
              '-s', 'libgazebo_ros_factory.so'],
-        output='screen'
+        output='screen',
+        additional_env=gazebo_env
+    )
+
+    robot_state_publisher = Node(
+        package='robot_state_publisher',
+        executable='robot_state_publisher',
+        output='screen',
+        parameters=[{'robot_description': robot_description, 'use_sim_time': True}]
     )
 
     spawn_robot = Node(
@@ -30,7 +46,7 @@ def generate_launch_description():
         executable='spawn_entity.py',
         arguments=[
             '-entity', 'turtlebot3_burger',
-            '-file', model_path,
+            '-file', sdf_model_path,
             '-x', '-4.0',
             '-y', '-5.5',
             '-z', '0.05'
@@ -38,4 +54,4 @@ def generate_launch_description():
         output='screen'
     )
 
-    return LaunchDescription([gazebo, spawn_robot])
+    return LaunchDescription([gazebo, robot_state_publisher, spawn_robot])
